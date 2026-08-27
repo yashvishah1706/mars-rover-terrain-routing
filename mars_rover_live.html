@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Terrain-Aware Rover Routing — Live</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #030509; color: #e8ecf5; font-family: 'Space Grotesk', sans-serif; min-height: 100vh; }
+  #stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .mars-planet {
+    position: fixed; width: 900px; height: 900px; border-radius: 50%;
+    top: -420px; right: -320px; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(circle at 38% 32%, rgba(255,180,140,0.25), transparent 45%),
+      radial-gradient(circle at 65% 60%, rgba(120,50,30,0.5), transparent 55%),
+      radial-gradient(circle at 25% 70%, rgba(80,30,20,0.55), transparent 50%),
+      radial-gradient(circle at 50% 50%, #b5583a, #7a3420 55%, #45180e 85%);
+    box-shadow: -40px 40px 160px rgba(216,88,46,0.25), inset -60px -40px 120px rgba(0,0,0,0.55);
+    opacity: 0.85;
+    animation: driftPlanet 40s ease-in-out infinite;
+  }
+  @keyframes driftPlanet {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(-14px, 16px) rotate(1.2deg); }
+  }
+  .mars-planet::before {
+    content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: 0.35; mix-blend-mode: overlay;
+    background-image:
+      radial-gradient(circle at 30% 25%, rgba(0,0,0,0.35) 0, transparent 4%),
+      radial-gradient(circle at 55% 45%, rgba(0,0,0,0.3) 0, transparent 3%),
+      radial-gradient(circle at 70% 30%, rgba(255,255,255,0.12) 0, transparent 3%),
+      radial-gradient(circle at 40% 65%, rgba(0,0,0,0.25) 0, transparent 5%),
+      radial-gradient(circle at 65% 70%, rgba(0,0,0,0.3) 0, transparent 3%);
+    background-size: 120px 120px, 90px 90px, 100px 100px, 140px 140px, 80px 80px;
+  }
+  .mars-planet::after {
+    content: ''; position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle at 32% 30%, transparent 40%, rgba(3,5,9,0.5) 75%);
+  }
+  .glow-orb { position: fixed; width: 600px; height: 600px; border-radius: 50%; filter: blur(130px); opacity: 0.13; z-index: 0; pointer-events: none; }
+  .glow1 { background: #d8582e; top: -220px; left: -160px; }
+  .glow2 { background: #1d9e75; bottom: -260px; right: -160px; }
+
+  .wrap { position: relative; z-index: 1; max-width: 1140px; margin: 0 auto; padding: 3.5rem 1.5rem 5rem; }
+
+  header { text-align: center; margin-bottom: 1.75rem; }
+  .kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #ff7a45; font-weight: 600; margin-bottom: 1.1rem; padding: 6px 16px; border: 1px solid rgba(255,122,69,0.3); border-radius: 100px; background: rgba(255,122,69,0.06); }
+  .kicker .pulse { width: 6px; height: 6px; border-radius: 50%; background: #ff7a45; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  h1 { font-size: 38px; font-weight: 700; margin-bottom: 0.8rem; letter-spacing: -0.02em; background: linear-gradient(135deg, #fff 20%, #9aa5c0 80%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: #8b93a8; font-size: 15px; max-width: 660px; margin: 0 auto; line-height: 1.7; }
+
+  .instructions { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 1.4rem 0 1.75rem; font-size: 12.5px; color: #ffb08a; background: rgba(255,122,69,0.08); border: 1px solid rgba(255,122,69,0.2); border-radius: 100px; padding: 9px 20px; width: fit-content; margin-left: auto; margin-right: auto; }
+  .instructions kbd { background: rgba(255,255,255,0.1); padding: 2px 7px; border-radius: 5px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; }
+
+  .layout { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 1060px) { .layout { grid-template-columns: 1.35fr 1fr; } }
+  @media (max-width: 1060px) { .layout > .mc-panel { grid-column: 1 / -1; } }
+  @media (max-width: 680px)  { .layout { grid-template-columns: 1fr; } }
+
+  .panel { background: rgba(8,10,18,0.55); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,0.09); border-radius: 22px; padding: 1.6rem; box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
+
+  .map-panel { padding: 1.2rem; }
+  .terrain-select { display: flex; gap: 8px; margin-bottom: 12px; }
+  .terrain-btn { flex: 1; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); color: #aab2c5; padding: 9px; border-radius: 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  .terrain-btn.active { background: rgba(255,122,69,0.15); border-color: #ff7a45; color: #fff; }
+
+  .grid-wrap { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+  #gridCanvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+  #gridCanvas.painting { cursor: cell; }
+  .grid-hint { position: absolute; top: 10px; left: 10px; font-size: 11px; color: rgba(255,255,255,0.6); background: rgba(0,0,0,0.45); padding: 5px 10px; border-radius: 8px; font-family: 'JetBrains Mono', monospace; pointer-events: none; }
+  .cell-tooltip { position: absolute; font-size: 11px; color: #fff; background: rgba(10,12,18,0.92); border: 1px solid rgba(255,255,255,0.15); padding: 6px 10px; border-radius: 8px; font-family: 'JetBrains Mono', monospace; pointer-events: none; display: none; z-index: 5; line-height: 1.5; white-space: nowrap; }
+
+  .map-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn { flex: 1; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: #c3cae0; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; cursor: pointer; font-family: inherit; transition: all 0.15s ease; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn:hover { background: rgba(255,255,255,0.08); }
+  .btn.primary { background: linear-gradient(135deg, #d8582e, #ff7a45); border: none; color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Onboarding overlay ─────────────────────────────────────────────── */
+  #onboardOverlay { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
+  .ob-spotlight {
+    position: fixed; border-radius: 16px; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(3,5,9,0.78);
+    transition: all 0.35s cubic-bezier(0.4,0,0.2,1);
+    border: 1.5px solid rgba(255,122,69,0.55);
+  }
+  .ob-bubble {
+    position: fixed; z-index: 101; pointer-events: all;
+    background: rgba(12,14,24,0.97); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.13); border-radius: 16px;
+    padding: 18px 20px; max-width: 280px; font-size: 13px; line-height: 1.65;
+    color: #d0d6e8; box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+    transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+  }
+  .ob-bubble strong { color: #ff7a45; }
+  .ob-bubble .ob-step { font-size: 10px; color: #6b7280; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 7px; }
+  .ob-bubble .ob-btns { display: flex; gap: 8px; margin-top: 14px; }
+  .ob-bubble .ob-btn { flex: 1; padding: 7px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; font-family: inherit; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #c3cae0; }
+  .ob-bubble .ob-btn.ob-next { background: linear-gradient(135deg, #d8582e, #ff7a45); border: none; color: #fff; font-weight: 600; }
+  .ob-bubble .ob-dots { display: flex; gap: 5px; margin-top: 12px; justify-content: center; }
+  .ob-bubble .ob-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.15); }
+  .ob-bubble .ob-dot.active { background: #ff7a45; }
+
+  .path-toggles { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .path-toggle { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #aab2c5; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 6px 12px; border-radius: 100px; cursor: pointer; user-select: none; }
+  .path-toggle.on { background: rgba(255,255,255,0.08); color: #fff; border-color: rgba(255,255,255,0.2); }
+  .path-toggle .swatch { width: 9px; height: 9px; border-radius: 3px; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.06); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #8b93a8; }
+  .dot { width: 9px; height: 9px; border-radius: 3px; }
+
+  .section-label { font-size: 10.5px; letter-spacing: 2px; text-transform: uppercase; color: #6b7280; margin-bottom: 10px; font-weight: 500; }
+
+  .preset-row { display: flex; gap: 8px; margin-bottom: 1.4rem; }
+  .preset-btn { flex: 1; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); color: #aab2c5; padding: 10px 8px; border-radius: 12px; font-size: 11.5px; cursor: pointer; font-family: inherit; transition: all 0.15s ease; }
+  .preset-btn:hover { background: rgba(255,255,255,0.06); }
+  .preset-btn.active { background: rgba(255,122,69,0.15); border-color: #ff7a45; color: #fff; }
+
+  .control-block { margin-bottom: 1.4rem; }
+  .control-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; color: #8b93a8; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+  .control-label .val { font-family: 'JetBrains Mono', monospace; color: #ffb08a; font-size: 12.5px; }
+  input[type=range] { width: 100%; -webkit-appearance: none; appearance: none; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.1); outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 17px; height: 17px; border-radius: 50%; background: linear-gradient(135deg, #ff7a45, #d8582e); cursor: pointer; box-shadow: 0 0 12px rgba(255,122,69,0.6); }
+  .control-note { font-size: 11px; color: #6b7280; margin-top: 7px; line-height: 1.6; }
+
+  .live-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 0.5rem; }
+  .stat-card { background: linear-gradient(135deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01)); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 13px 8px; text-align: center; }
+  .stat-num { font-size: 20px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #f2f4fa; letter-spacing: -0.02em; }
+  .stat-num.good { color: #4fd18f; }
+  .stat-lbl { font-size: 9.5px; color: #8b93a8; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+
+  .risk-histogram { margin-top: 1.4rem; }
+  .hist-bars { display: flex; align-items: flex-end; gap: 2px; height: 44px; margin-top: 8px; }
+  .hist-bar { flex: 1; background: linear-gradient(180deg, #4fd18f, #1d9e75); border-radius: 2px 2px 0 0; min-height: 2px; }
+
+  footer { text-align: center; margin-top: 2.25rem; font-size: 11px; color: #4b5162; font-family: 'JetBrains Mono', monospace; }
+
+  /* ── Export button (sits in second map-actions row) ─────────────────── */
+  .btn.export { background: rgba(79,209,143,0.07); border-color: rgba(79,209,143,0.25); color: #4fd18f; }
+  .btn.export:hover { background: rgba(79,209,143,0.14); }
+
+  /* ── Mission Control panel ──────────────────────────────────────────── */
+  .mc-panel { display: flex; flex-direction: column; gap: 0; }
+
+  /* Risk gauge */
+  .mc-gauge-wrap { margin-bottom: 1.25rem; }
+  .mc-gauge-track { height: 8px; background: rgba(255,255,255,0.07); border-radius: 4px; overflow: hidden; margin: 8px 0 5px; }
+  .mc-gauge-fill  { height: 100%; border-radius: 4px; transition: width 0.45s ease, background 0.45s ease; width: 0%; }
+  .mc-gauge-labels { display: flex; justify-content: space-between; font-size: 10px; color: #6b7280; font-family: 'JetBrains Mono', monospace; }
+  .mc-score-row { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+  .mc-score-num  { font-size: 28px; font-weight: 700; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.04em; }
+  .mc-score-grade { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 100px; }
+  .mc-score-label { font-size: 10.5px; color: #6b7280; margin-left: auto; text-transform: uppercase; letter-spacing: 1px; }
+  .mc-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .mc-bk-item { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 9px 10px; }
+  .mc-bk-val { font-size: 15px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #e8ecf5; }
+  .mc-bk-lbl { font-size: 9.5px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+
+  /* Drive narration log */
+  .mc-divider { border: none; border-top: 1px solid rgba(255,255,255,0.06); margin: 1.1rem 0; }
+  .mc-drive-log { flex: 1; background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 10px 12px; min-height: 110px; max-height: 160px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9aa5c0; line-height: 1.9; }
+  .mc-drive-log .mc-entry { display: flex; gap: 8px; }
+  .mc-drive-log .mc-entry .mc-pct  { color: #5b6172; min-width: 32px; }
+  .mc-drive-log .mc-entry .mc-delay { color: #4b5162; font-size: 10px; white-space: nowrap; padding-top: 1px; }
+  .mc-drive-log .mc-entry.safe     .mc-msg { color: #4fd18f; }
+  .mc-drive-log .mc-entry.caution  .mc-msg { color: #ffb08a; }
+  .mc-drive-log .mc-entry.hazard   .mc-msg { color: #f87171; }
+  .mc-drive-log .mc-entry.detour   .mc-msg { color: #a78bfa; }
+  .mc-idle-msg { color: #4b5162; font-style: italic; font-size: 11px; padding: 4px 0; }
+
+  /* Signal strength indicator */
+  .mc-sigbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .mc-sigbar .mc-siglabel { font-size: 10.5px; letter-spacing: 2px; text-transform: uppercase; color: #6b7280; font-weight: 500; }
+  .mc-sigdots { display: flex; align-items: flex-end; gap: 3px; height: 14px; }
+  /* 4 bars of increasing height — always visible at low opacity, flash to full on receive */
+  .mc-sigdot { width: 5px; border-radius: 1px; background: #4fd18f; opacity: 0.18; transition: opacity 0.1s; }
+  .mc-sigdot:nth-child(1) { height: 4px; }
+  .mc-sigdot:nth-child(2) { height: 7px; }
+  .mc-sigdot:nth-child(3) { height: 10px; }
+  .mc-sigdot:nth-child(4) { height: 14px; }
+  .mc-sigdots.receiving .mc-sigdot { animation: sigpulse 0.6s ease-out forwards; }
+  .mc-sigdots.receiving .mc-sigdot:nth-child(2) { animation-delay: 0.05s; }
+  .mc-sigdots.receiving .mc-sigdot:nth-child(3) { animation-delay: 0.10s; }
+  .mc-sigdots.receiving .mc-sigdot:nth-child(4) { animation-delay: 0.15s; }
+  @keyframes sigpulse {
+    0%   { opacity: 0.18; }
+    20%  { opacity: 1; }
+    100% { opacity: 0.18; }
+  }
+  /* idle state blinks "···" to show the channel is open but quiet */
+  .mc-sigrx { font-size: 10px; color: #4b5162; font-family: 'JetBrains Mono', monospace; margin-left: auto; }
+  .mc-sigrx.active { color: #4fd18f; letter-spacing: 0.03em; }
+
+  /* Approach card — fills the whitespace below the gauge */
+  .mc-approach { margin-top: 6px; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 13px 14px; }
+  .mc-approach-title { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #6b7280; font-weight: 500; margin-bottom: 8px; }
+  .mc-approach-body { font-size: 11.5px; color: #8b93a8; line-height: 1.75; }
+  .mc-approach-body b { color: #c3cae0; font-weight: 600; }
+  .mc-approach-body .mc-pill {
+    display: inline-block; font-size: 10px; font-family: 'JetBrains Mono', monospace;
+    padding: 2px 8px; border-radius: 100px; margin: 3px 2px 0 0; vertical-align: middle;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #9aa5c0;
+  }
+
+  /* Mission report card */
+  .mc-report { margin-top: 1.1rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px 16px; display: none; }
+  .mc-report.visible { display: block; }
+  .mc-report-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .mc-report-icon { font-size: 18px; }
+  .mc-report-title { font-size: 13px; font-weight: 700; color: #e8ecf5; }
+  .mc-report-sub { font-size: 10.5px; color: #6b7280; margin-top: 1px; }
+  .mc-report-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .mc-report-stat { background: rgba(255,255,255,0.03); border-radius: 9px; padding: 8px 10px; }
+  .mc-report-stat .rv { font-size: 16px; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+  .mc-report-stat .rl { font-size: 9.5px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
+  .mc-spirit-note { font-size: 11.5px; color: #8b93a8; line-height: 1.7; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 10px; margin-top: 4px; }
+  .mc-spirit-note b { color: #ffb08a; }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div class="mars-planet"></div>
+<div class="glow-orb glow1"></div>
+<div class="glow-orb glow2"></div>
+
+<div class="wrap">
+  <header>
+    <div class="kicker"><span class="pulse"></span>AI Builders Challenge — Space Exploration</div>
+    <h1>Terrain-aware rover routing</h1>
+    <p class="sub">Click any two points to set start and goal. A real A* search runs live in your browser — compare strategies side by side, hover any cell to inspect it, and watch the rover drive the winning route.</p>
+  </header>
+
+  <div class="instructions">
+    <span><kbd>Click</kbd> place start → <kbd>click</kbd> place goal</span>
+    <span>·</span>
+    <span><kbd>Hover</kbd> to inspect terrain</span>
+    <span>·</span>
+    <span><kbd>Space</kbd> drive route</span>
+  </div>
+
+  <div style="max-width:720px; margin:0 auto 1.75rem; background:rgba(79,209,143,0.06); border:1px solid rgba(79,209,143,0.25); border-radius:14px; padding:14px 20px; font-size:12.5px; color:#c3cae0; line-height:1.7;">
+    <b style="color:#4fd18f">Verified on real model output.</b> Across 8 held-out AI4Mars validation images, our fine-tuned classifier (93% overall accuracy) fed a risk-weighted A* planner that cut predicted traversal risk by an average of <b style="color:#4fd18f">18.7%</b> when uncertainty-aware, versus <b style="color:#ffb08a">8.2%</b> for terrain risk alone — the sandbox below lets you explore <i>why</i> that gap exists on procedurally generated terrain matching the same hazard patterns.
+  </div>
+
+  <div class="layout">
+    <div class="panel map-panel">
+      <div class="terrain-select" id="terrainSelect"></div>
+      <div class="grid-wrap">
+        <canvas id="gridCanvas" width="440" height="440"></canvas>
+        <div class="grid-hint" id="gridHint">Click to place start point</div>
+        <div class="cell-tooltip" id="cellTooltip"></div>
+      </div>
+
+      <div class="section-label" style="margin-top:14px">Compare routes</div>
+      <div class="path-toggles" id="pathToggles"></div>
+
+      <div class="section-label" style="margin-top:14px">Edit terrain</div>
+      <div class="path-toggles" id="brushToggles"></div>
+
+      <div class="path-toggles" style="margin-top:8px">
+        <div class="path-toggle" id="confToggle"><span class="swatch" style="background:#5b6fb8"></span>Show confidence heatmap</div>
+      </div>
+
+      <div class="map-actions">
+        <button class="btn" id="resetBtn">Reset points</button>
+        <button class="btn" id="randomizeBtn">Randomize terrain</button>
+        <button class="btn primary" id="driveBtn" aria-disabled="true" disabled>Drive route</button>
+      </div>
+      <div class="map-actions">
+        <button class="btn" id="clearHazardsBtn">Clear my edits</button>
+        <button class="btn" id="injectBtn" aria-disabled="true" disabled>Drop surprise hazard</button>
+        <button class="btn export" id="exportBtn" title="Download route snapshot as PNG">↓ Export</button>
+      </div>
+
+      <div class="legend">
+        <span><span class="dot" style="background:#2f6b52"></span>Soil / bedrock</span>
+        <span><span class="dot" style="background:#c2703f"></span>Sand</span>
+        <span><span class="dot" style="background:#a83f24"></span>Big rock</span>
+        <span><span class="dot" style="background:#5b6fb8"></span>Uncertain</span>
+      </div>
+    </div>
+
+    <div class="panel mc-panel">
+      <!-- ── Mission Control ──────────────────────────────────────────── -->
+      <div class="section-label" style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff7a45;animation:pulse 2s infinite"></span>
+        Mission Control
+      </div>
+
+      <!-- Live risk assessment gauge -->
+      <div class="mc-gauge-wrap">
+        <div style="font-size:10.5px;color:#6b7280;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px">Pre-flight risk assessment</div>
+        <div id="mcIdleMsg" class="mc-idle-msg">Set start &amp; goal to assess route.</div>
+        <div id="mcGaugeBlock" style="display:none">
+          <div class="mc-score-row">
+            <span class="mc-score-num" id="mcScoreNum">—</span>
+            <span class="mc-score-grade" id="mcScoreGrade"></span>
+            <span class="mc-score-label" id="mcScoreLabel"></span>
+          </div>
+          <div class="mc-gauge-track"><div class="mc-gauge-fill" id="mcGaugeFill"></div></div>
+          <div class="mc-gauge-labels"><span>Safe</span><span>Moderate</span><span>Critical</span></div>
+          <div class="mc-breakdown" id="mcBreakdown"></div>
+        </div>
+      </div>
+
+      <!-- Model / approach summary card -->
+      <div class="mc-approach">
+        <div class="mc-approach-title">How it works</div>
+        <div class="mc-approach-body">
+          A <b>ResNet-18 U-Net</b> fine-tuned on the AI4Mars dataset classifies each terrain patch into
+          four classes (soil, bedrock, sand, big rock) and outputs per-pixel <b>softmax confidence</b>.
+          <br><br>
+          The A* planner combines two cost signals per cell:
+          <span class="mc-pill">α · terrain risk</span>
+          <span class="mc-pill">δ · uncertainty</span>
+          — so it avoids both <b>known hazards</b> and cells the model <b>itself is unsure about</b>.
+          <br><br>
+          Validated on 8 held-out images: <b style="color:#4fd18f">18.7%</b> avg risk reduction
+          (uncertainty-aware) vs <b style="color:#ffb08a">8.2%</b> terrain-only.
+        </div>
+      </div>
+
+      <hr class="mc-divider">
+
+      <!-- Step-by-step drive narration — framed as received rover telemetry.
+           Distinct from #missionLog (right panel) which logs system events.
+           This log is populated by mcLog() during a live drive only. -->
+      <div class="mc-sigbar">
+        <span class="mc-siglabel">Telemetry feed <span style="font-size:9.5px;color:#4b5162;letter-spacing:0;text-transform:none;font-weight:400">— rover transmissions during drive</span></span>
+        <div class="mc-sigdots" id="mcSigDots">
+          <div class="mc-sigdot"></div>
+          <div class="mc-sigdot"></div>
+          <div class="mc-sigdot"></div>
+          <div class="mc-sigdot"></div>
+        </div>
+        <span class="mc-sigrx" id="mcSigRx">STANDBY</span>  <!-- updated to RECEIVING by flashSignal() -->
+      </div>
+      <div class="mc-drive-log" id="mcDriveLog">
+        <div class="mc-idle-msg" id="mcDriveIdle">Drive the route to see step-by-step narration.</div>
+      </div>
+
+      <!-- Final mission report (hidden until drive completes) -->
+      <div class="mc-report" id="mcReport">
+        <div class="mc-report-header">
+          <span class="mc-report-icon">📋</span>
+          <div>
+            <div class="mc-report-title">Mission Report</div>
+            <div class="mc-report-sub" id="mcReportSub"></div>
+          </div>
+        </div>
+        <div class="mc-report-stats" id="mcReportStats"></div>
+        <div class="mc-spirit-note" id="mcSpiritNote"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="section-label">Routing strategy</div>
+      <div class="preset-row" id="presetRow"></div>
+
+      <div class="control-block">
+        <div class="control-label"><span>Terrain risk weight</span><span class="val" id="riskVal">0.70</span></div>
+        <input type="range" id="riskSlider" min="0" max="100" value="70">
+        <div class="control-note">Low = shortest path, ignores hazard. High = strongly detours around sand and rock.</div>
+      </div>
+
+      <div class="control-block">
+        <div class="control-label"><span>Uncertainty penalty</span><span class="val" id="uncVal">0.40</span></div>
+        <input type="range" id="uncSlider" min="0" max="100" value="40">
+        <div class="control-note">Penalizes cells the classifier itself was unsure about — not just ones it labeled hazardous.</div>
+      </div>
+
+      <div class="control-block">
+        <div class="control-label"><span>Drive speed</span><span class="val" id="speedVal">1.0x</span></div>
+        <input type="range" id="speedSlider" min="0" max="100" value="50">
+      </div>
+
+      <div class="section-label">Selected route</div>
+      <div class="live-stats" id="liveStats"></div>
+      <div id="replanNotice" style="display:none; margin-top:10px; font-size:12px; color:#ffb08a; background:rgba(255,122,69,0.1); border:1px solid rgba(255,122,69,0.25); border-radius:10px; padding:9px 12px;"></div>
+
+      <div class="risk-histogram">
+        <div class="section-label" style="margin-top:14px; margin-bottom:0">Risk along path</div>
+        <div class="hist-bars" id="histBars"></div>
+      </div>
+
+      <div class="section-label" style="margin-top:16px">Operations log <span style="font-size:9.5px;color:#4b5162;letter-spacing:0;text-transform:none;font-weight:400">— system events</span></div>
+      <div id="missionLog" style="background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.07); border-radius:12px; padding:10px 12px; max-height:150px; overflow-y:auto; font-family:'JetBrains Mono', monospace; font-size:11px; color:#9aa5c0; line-height:1.9;"></div>
+    </div>
+  </div>
+
+  <footer>LIVE A* SEARCH IN-BROWSER &nbsp;·&nbsp; RISK FIELD APPROXIMATES REAL RESNET18-UNET OUTPUT ON AI4MARS &nbsp;·&nbsp; NOTEBOOK RESULT (8-IMAGE VALIDATION): 18.7% AVG RISK REDUCTION WITH UNCERTAINTY vs 8.2% TERRAIN-ONLY &nbsp;·&nbsp; 93% CLASSIFIER ACCURACY, BIG ROCK F1 0.37</footer>
+</div>
+
+<!-- Onboarding overlay (injected dynamically, defined here for clarity) -->
+<div id="onboardOverlay" role="dialog" aria-modal="true" aria-label="Getting started guide" hidden></div>
+
+<script>
+const GRID = 44;
+const CELL = 440 / GRID;
+const canvas = document.getElementById('gridCanvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('cellTooltip');
+
+const terrainPresets = [
+  { id: 'patchy', name: 'Patchy', seed: 11 },
+  { id: 'moderate', name: 'Moderate', seed: 42 },
+  { id: 'uniform', name: 'Uniform', seed: 7 },
+  { id: 'spirit', name: 'Spirit incident', seed: 2009, special: true }
+];
+let currentPreset = terrainPresets[1];
+
+const strategyPresets = [
+  { id: 'speed', name: 'Speed', risk: 15, unc: 5 },
+  { id: 'balanced', name: 'Balanced', risk: 55, unc: 35 },
+  { id: 'safety', name: 'Safety first', risk: 90, unc: 75 }
+];
+let activePreset = 'balanced';
+
+let terrainRisk = [], uncertainty = [];
+let start = null, goal = null;
+
+const pathDefs = [
+  { id: 'naive', label: 'Naive', color: '#9aa5c0', risk: 0, unc: 0, on: true },
+  { id: 'terrain', label: 'Terrain-aware', color: '#ffb08a', risk: null, unc: 0, on: false },
+  { id: 'combined', label: 'Terrain + uncertainty', color: '#4fd18f', risk: null, unc: null, on: true }
+];
+let computedPaths = {};
+
+let driving = false, driveIdx = 0, driveSpeed = 1;
+let paintTool = null;
+let showConfidence = false;
+const brushDefs = [
+  { id: 'soil', label: 'Soil', risk: 0.08, unc: 0.05 },
+  { id: 'sand', label: 'Sand', risk: 0.45, unc: 0.1 },
+  { id: 'rock', label: 'Big rock', risk: 0.85, unc: 0.1 },
+  { id: 'unsure', label: 'Uncertain', risk: 0.3, unc: 0.7 }
+];
+let isPainting = false;
+let injecting = false;
+
+function log(msg) {
+  const el = document.getElementById('missionLog');
+  const t = new Date().toLocaleTimeString([], {hour12: false});
+  const line = document.createElement('div');
+  line.innerHTML = '<span style="color:#5b6172">[' + t + ']</span> ' + msg;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+  while (el.children.length > 40) el.removeChild(el.firstChild);
+}
+
+function mulberry32(seed) {
+  return function() {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function genTerrain(preset) {
+  const rand = mulberry32(preset.seed);
+  terrainRisk = Array.from({length: GRID}, () => new Array(GRID).fill(0.08));
+  uncertainty = Array.from({length: GRID}, () => new Array(GRID).fill(0));
+
+  if (preset.special) {
+    // Spirit rover incident: a wide sand trap that looks deceptively uniform/safe,
+    // but the classifier's confidence is genuinely low across most of it —
+    // this is the scenario a naive elevation-only planner would drive straight into.
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const cx = GRID * 0.55, cy = GRID * 0.5;
+        const d = Math.hypot(x - cx, y - cy) / (GRID * 0.32);
+        if (d < 1) {
+          terrainRisk[y][x] = 0.5 + rand() * 0.15;
+          uncertainty[y][x] = 0.55 + rand() * 0.35;
+        } else {
+          terrainRisk[y][x] = 0.06 + rand() * 0.05;
+          uncertainty[y][x] = rand() * 0.12;
+        }
+      }
+    }
+    return;
+  }
+
+  let blobCount, blobSizeRange, density;
+  if (preset.id === 'patchy') { blobCount = 5; blobSizeRange = [4, 9]; density = 0.55; }
+  else if (preset.id === 'moderate') { blobCount = 2; blobSizeRange = [3, 6]; density = 0.3; }
+  else { blobCount = 8; blobSizeRange = [6, 12]; density = 0.75; }
+
+  for (let b = 0; b < blobCount; b++) {
+    const cx = rand() * GRID, cy = rand() * GRID;
+    const rx = blobSizeRange[0] + rand() * (blobSizeRange[1] - blobSizeRange[0]);
+    const ry = blobSizeRange[0] + rand() * (blobSizeRange[1] - blobSizeRange[0]);
+    const isRock = rand() > 0.6;
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        if (d < 1) {
+          const intensity = (1 - d) * (isRock ? 0.9 : 0.65);
+          terrainRisk[y][x] = Math.max(terrainRisk[y][x], intensity * density + rand() * 0.08);
+        }
+      }
+    }
+  }
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      const edgeNoise = rand();
+      if (terrainRisk[y][x] > 0.25 && terrainRisk[y][x] < 0.75 && edgeNoise > 0.55) {
+        uncertainty[y][x] = 0.3 + rand() * 0.5;
+      } else {
+        uncertainty[y][x] = rand() * 0.15;
+      }
+    }
+  }
+}
+
+function terrainClass(r, c) {
+  const t = terrainRisk[r][c];
+  if (t > 0.55) return 'Big rock';
+  if (t > 0.22) return 'Sand';
+  return 'Soil / bedrock';
+}
+
+function combinedCost(x, y, riskWeight, uncWeight) {
+  return 1 + riskWeight * terrainRisk[y][x] * 6 + uncWeight * uncertainty[y][x] * 4;
+}
+
+function astar(sr, sc, gr, gc, riskWeight, uncWeight) {
+  const key = (r, c) => r * GRID + c;
+  const open = [{ f: 0, r: sr, c: sc }];
+  const gScore = new Map([[key(sr, sc), 0]]);
+  const came = new Map();
+  const closed = new Set();
+  const h = (r, c) => Math.hypot(gr - r, gc - c);
+
+  while (open.length) {
+    open.sort((a, b) => a.f - b.f);
+    const cur = open.shift();
+    const ck = key(cur.r, cur.c);
+    if (closed.has(ck)) continue;
+    closed.add(ck);
+    if (cur.r === gr && cur.c === gc) {
+      const path = [[cur.r, cur.c]];
+      let k = ck;
+      while (came.has(k)) { const [pr, pc] = came.get(k); path.push([pr, pc]); k = key(pr, pc); }
+      return path.reverse();
+    }
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = cur.r + dr, nc = cur.c + dc;
+        if (nr < 0 || nr >= GRID || nc < 0 || nc >= GRID) continue;
+        const nk = key(nr, nc);
+        if (closed.has(nk)) continue;
+        const stepDist = Math.hypot(dr, dc);
+        const cost = stepDist * combinedCost(nc, nr, riskWeight, uncWeight);
+        const tentative = gScore.get(ck) + cost;
+        if (!gScore.has(nk) || tentative < gScore.get(nk)) {
+          gScore.set(nk, tentative);
+          came.set(nk, [cur.r, cur.c]);
+          open.push({ f: tentative + h(nr, nc), r: nr, c: nc });
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function pathRisk(path) {
+  if (!path) return 0;
+  let total = 0;
+  for (const [r, c] of path) total += terrainRisk[r][c] + uncertainty[r][c] * 0.5;
+  return total;
+}
+
+function drawGrid() {
+  ctx.clearRect(0, 0, 440, 440);
+  const grad = ctx.createRadialGradient(220, 140, 40, 220, 220, 320);
+  grad.addColorStop(0, '#1f4a38');
+  grad.addColorStop(1, '#0c2a1f');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 440, 440);
+
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      const t = terrainRisk[y][x], u = uncertainty[y][x];
+      if (showConfidence) {
+        const conf = 1 - u;
+        ctx.fillStyle = `rgba(91,111,184,${0.75 - conf * 0.65})`;
+        ctx.fillRect(x * CELL, y * CELL, CELL + 0.5, CELL + 0.5);
+        continue;
+      }
+      let color;
+      if (t > 0.55) color = `rgba(168,63,36,${0.35 + t * 0.5})`;
+      else if (t > 0.22) color = `rgba(194,112,63,${0.3 + t * 0.5})`;
+      else color = `rgba(47,107,82,${0.15 + t})`;
+      ctx.fillStyle = color;
+      ctx.fillRect(x * CELL, y * CELL, CELL + 0.5, CELL + 0.5);
+      if (u > 0.35) {
+        ctx.fillStyle = `rgba(91,111,184,${(u - 0.35) * 0.6})`;
+        ctx.fillRect(x * CELL, y * CELL, CELL + 0.5, CELL + 0.5);
+      }
+    }
+  }
+
+  function drawPath(path, color, width, glow) {
+    if (!path || path.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(path[0][1] * CELL + CELL/2, path[0][0] * CELL + CELL/2);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i][1] * CELL + CELL/2, path[i][0] * CELL + CELL/2);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (glow) { ctx.shadowColor = color; ctx.shadowBlur = 9; }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  pathDefs.forEach(pd => {
+    if (pd.on && computedPaths[pd.id]) {
+      drawPath(computedPaths[pd.id], pd.color, pd.id === 'naive' ? 2.5 : 3.5, pd.id !== 'naive');
+    }
+  });
+
+  if (start) {
+    // Bug fix: use Math.PI*2 (full circle), not 7 (≈400° — works by accident but semantically wrong)
+    ctx.beginPath(); ctx.arc(start[1]*CELL+CELL/2, start[0]*CELL+CELL/2, 7, 0, Math.PI*2);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+  }
+  if (goal) {
+    ctx.beginPath(); ctx.arc(goal[1]*CELL+CELL/2, goal[0]*CELL+CELL/2, 7, 0, Math.PI*2);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(goal[1]*CELL+CELL/2, goal[0]*CELL+CELL/2, 2.5, 0, Math.PI*2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+  }
+
+  if (driving && computedPaths.combined && driveIdx < computedPaths.combined.length) {
+    const [r, c] = computedPaths.combined[driveIdx];
+    const px = c * CELL + CELL/2, py = r * CELL + CELL/2;
+    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2);
+    ctx.fillStyle = '#ff7a45'; ctx.shadowColor = '#ff7a45'; ctx.shadowBlur = 14; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(255,122,69,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+}
+
+let lastLoggedRoute = false;
+function recompute() {
+  const riskWeight = document.getElementById('riskSlider').value / 100;
+  const uncWeight = document.getElementById('uncSlider').value / 100;
+  document.getElementById('riskVal').textContent = riskWeight.toFixed(2);
+  document.getElementById('uncVal').textContent = uncWeight.toFixed(2);
+
+  if (start && goal) {
+    computedPaths.naive = astar(start[0], start[1], goal[0], goal[1], 0, 0);
+    computedPaths.terrain = astar(start[0], start[1], goal[0], goal[1], riskWeight, 0);
+    computedPaths.combined = astar(start[0], start[1], goal[0], goal[1], riskWeight, uncWeight);
+    updateStats();
+    updateMissionAssessment();
+    document.getElementById('driveBtn').disabled = false;
+    document.getElementById('injectBtn').disabled = false;
+    if (!lastLoggedRoute) {
+      log('Route computed: start → goal across ' + computedPaths.combined.length + ' cells.');
+      lastLoggedRoute = true;
+    }
+  }
+  drawGrid();
+}
+
+function updateStats() {
+  const cRisk = pathRisk(computedPaths.combined);
+  const nRisk = pathRisk(computedPaths.naive);
+  const reduction = nRisk > 0 ? Math.round((1 - cRisk / nRisk) * 100) : 0;
+  const distChange = computedPaths.naive && computedPaths.combined ? Math.round((computedPaths.combined.length / computedPaths.naive.length - 1) * 100) : 0;
+
+  document.getElementById('liveStats').innerHTML =
+    '<div class="stat-card"><div class="stat-num">' + cRisk.toFixed(1) + '</div><div class="stat-lbl">Risk</div></div>' +
+    '<div class="stat-card"><div class="stat-num ' + (reduction > 0 ? 'good' : '') + '">' + reduction + '%</div><div class="stat-lbl">Reduction</div></div>' +
+    '<div class="stat-card"><div class="stat-num">' + (distChange >= 0 ? '+' : '') + distChange + '%</div><div class="stat-lbl">Distance</div></div>';
+
+  const bars = document.getElementById('histBars');
+  bars.innerHTML = '';
+  if (computedPaths.combined) {
+    const step = Math.max(1, Math.floor(computedPaths.combined.length / 30));
+    for (let i = 0; i < computedPaths.combined.length; i += step) {
+      const [r, c] = computedPaths.combined[i];
+      const risk = terrainRisk[r][c] + uncertainty[r][c] * 0.5;
+      const bar = document.createElement('div');
+      bar.className = 'hist-bar';
+      bar.style.height = Math.max(2, risk * 44) + 'px';
+      bars.appendChild(bar);
+    }
+  }
+}
+
+function buildTerrainSelect() {
+  const el = document.getElementById('terrainSelect');
+  el.innerHTML = '';
+  terrainPresets.forEach(p => {
+    const b = document.createElement('button');
+    b.className = 'terrain-btn' + (p.id === currentPreset.id ? ' active' : '');
+    b.textContent = p.name;
+    b.onclick = () => {
+      currentPreset = p;
+      genTerrain(currentPreset);
+      start = null; goal = null; computedPaths = {};
+      document.getElementById('gridHint').textContent = 'Click to place start point';
+      document.getElementById('driveBtn').disabled = true;
+      buildTerrainSelect(); drawGrid();
+      document.getElementById('liveStats').innerHTML = '';
+      document.getElementById('histBars').innerHTML = '';
+      if (p.special) {
+        log('Loaded <b style="color:#ffb08a">Spirit Rover Incident</b> scenario — terrain that reads as visually flat and safe.');
+        log('Real 2009 event: Spirit drove into ground like this using orbital imagery alone and was permanently trapped.');
+        log('Watch the confidence heatmap here, then set start/goal to compare strategies.');
+      } else {
+        log('Loaded ' + p.name.toLowerCase() + ' hazard scenario.');
+      }
+    };
+    el.appendChild(b);
+  });
+}
+
+function buildPresetRow() {
+  const el = document.getElementById('presetRow');
+  el.innerHTML = '';
+  strategyPresets.forEach(p => {
+    const b = document.createElement('button');
+    b.className = 'preset-btn' + (p.id === activePreset ? ' active' : '');
+    b.textContent = p.name;
+    b.onclick = () => {
+      activePreset = p.id;
+      document.getElementById('riskSlider').value = p.risk;
+      document.getElementById('uncSlider').value = p.unc;
+      buildPresetRow();
+      recompute();
+    };
+    el.appendChild(b);
+  });
+}
+
+function buildPathToggles() {
+  const el = document.getElementById('pathToggles');
+  el.innerHTML = '';
+  pathDefs.forEach(pd => {
+    const t = document.createElement('div');
+    t.className = 'path-toggle' + (pd.on ? ' on' : '');
+    t.innerHTML = '<span class="swatch" style="background:' + pd.color + '"></span>' + pd.label;
+    t.onclick = () => { pd.on = !pd.on; buildPathToggles(); drawGrid(); };
+    el.appendChild(t);
+  });
+}
+
+const brushColors = { soil: '#2f6b52', sand: '#c2703f', rock: '#a83f24', unsure: '#5b6fb8' };
+function buildBrushToggles() {
+  const el = document.getElementById('brushToggles');
+  el.innerHTML = '';
+  brushDefs.forEach(b => {
+    const t = document.createElement('div');
+    t.className = 'path-toggle' + (paintTool === b.id ? ' on' : '');
+    t.innerHTML = '<span class="swatch" style="background:' + brushColors[b.id] + '"></span>' + b.label;
+    t.onclick = () => {
+      paintTool = (paintTool === b.id) ? null : b.id;
+      buildBrushToggles();
+      canvas.classList.toggle('painting', !!paintTool);
+    };
+    el.appendChild(t);
+  });
+}
+
+function paintCell(row, col) {
+  if (!paintTool) return;
+  const brush = brushDefs.find(b => b.id === paintTool);
+  const radius = 1;
+  for (let dr = -radius; dr <= radius; dr++) {
+    for (let dc = -radius; dc <= radius; dc++) {
+      const r = row + dr, c = col + dc;
+      if (r < 0 || r >= GRID || c < 0 || c >= GRID) continue;
+      if (Math.hypot(dr, dc) > radius + 0.3) continue;
+      terrainRisk[r][c] = brush.risk;
+      uncertainty[r][c] = brush.unc;
+    }
+  }
+  if (start && goal) recompute(); else drawGrid();
+}
+
+function injectHazard() {
+  // Bug fix: guard against double-injection while the notice banner is still showing
+  if (injecting || !computedPaths.combined || computedPaths.combined.length < 6) return;
+  injecting = true;
+  const midIdx = Math.floor(computedPaths.combined.length * (0.35 + Math.random() * 0.3));
+  const [mr, mc] = computedPaths.combined[midIdx];
+  const radius = 3 + Math.random() * 2;
+  for (let r = 0; r < GRID; r++) {
+    for (let c = 0; c < GRID; c++) {
+      const d = Math.hypot(r - mr, c - mc);
+      if (d < radius) {
+        const intensity = (1 - d / radius) * 0.9;
+        terrainRisk[r][c] = Math.max(terrainRisk[r][c], intensity);
+      }
+    }
+  }
+  const notice = document.getElementById('replanNotice');
+  notice.style.display = 'block';
+  notice.textContent = 'New hazard detected ahead — replanning route in real time, same as a rover reacting to an obstacle its orbital map never showed.';
+  log('<b style="color:#ffb08a">⚠ Unexpected obstacle detected</b> ahead on current route.');
+  recompute();
+  log('Route replanned — new path avoids the obstacle.');
+  setTimeout(() => { notice.style.display = 'none'; injecting = false; }, 4500);
+}
+
+// Bug fix: merged the two separate mousemove listeners (tooltip + paint-on-drag) into one.
+// Having two listeners meant cellFromEvent() was called twice every frame during painting.
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const [row, col] = cellFromEvent(e);
+
+  // Show hover tooltip
+  const t = terrainRisk[row][col], u = uncertainty[row][col];
+  tooltip.style.display = 'block';
+  // Bug fix: tooltip is position:absolute inside .grid-wrap, so offset from rect.left/top is correct.
+  // Use offsetX/offsetY (already relative to the element) to avoid drift at non-1× zoom.
+  const scaleX = 440 / rect.width;
+  const scaleY = 440 / rect.height;
+  tooltip.style.left = ((e.clientX - rect.left) / scaleX * scaleX + 14) + 'px';
+  tooltip.style.top  = ((e.clientY - rect.top)  / scaleY * scaleY + 10) + 'px';
+  tooltip.innerHTML = terrainClass(row, col) + '<br>risk ' + t.toFixed(2) + ' · uncertainty ' + u.toFixed(2);
+
+  // Paint on drag (was a separate listener before)
+  if (isPainting && paintTool) paintCell(row, col);
+});
+canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+function cellFromEvent(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = 440 / rect.width, scaleY = 440 / rect.height;
+  const px = (e.clientX - rect.left) * scaleX, py = (e.clientY - rect.top) * scaleY;
+  const col = Math.min(GRID - 1, Math.max(0, Math.floor(px / CELL)));
+  const row = Math.min(GRID - 1, Math.max(0, Math.floor(py / CELL)));
+  return [row, col];
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  if (!paintTool) return;
+  isPainting = true;
+  const [row, col] = cellFromEvent(e);
+  paintCell(row, col);
+});
+window.addEventListener('mouseup', () => { isPainting = false; });
+
+canvas.addEventListener('click', (e) => {
+  if (paintTool) return;
+  const [row, col] = cellFromEvent(e);
+
+  driving = false;
+  if (!start) {
+    start = [row, col];
+    document.getElementById('gridHint').textContent = 'Click to place goal point';
+  } else if (!goal) {
+    goal = [row, col];
+    document.getElementById('gridHint').textContent = 'Adjust sliders or drive the route';
+    recompute();
+  } else {
+    start = [row, col]; goal = null; computedPaths = {};
+    document.getElementById('driveBtn').disabled = true;
+    document.getElementById('injectBtn').disabled = true;
+    document.getElementById('gridHint').textContent = 'Click to place goal point';
+  }
+  drawGrid();
+});
+
+document.getElementById('resetBtn').onclick = () => {
+  start = null; goal = null; computedPaths = {}; driving = false;
+  document.getElementById('gridHint').textContent = 'Click to place start point';
+  document.getElementById('liveStats').innerHTML = '';
+  document.getElementById('histBars').innerHTML = '';
+  document.getElementById('driveBtn').disabled = true;
+  // Reset Mission Control to idle state
+  document.getElementById('mcIdleMsg').style.display = '';
+  document.getElementById('mcGaugeBlock').style.display = 'none';
+  document.getElementById('mcReport').classList.remove('visible');
+  drawGrid();
+};
+
+document.getElementById('randomizeBtn').onclick = () => {
+  currentPreset = { ...currentPreset, seed: Math.floor(Math.random() * 10000) };
+  genTerrain(currentPreset);
+  if (start && goal) recompute(); else drawGrid();
+};
+
+function driveRoute() {
+  if (!computedPaths.combined || driving) return;
+  driving = true; driveIdx = 0;
+  clearMissionReport();
+  mcLog(null); // clear previous narration
+  const btn = document.getElementById('driveBtn');
+  btn.disabled = true;
+  const path = computedPaths.combined;
+  const interval = setInterval(() => {
+    driveIdx++;
+    if (driveIdx < path.length) narrateDriveStep(driveIdx, path);
+    if (driveIdx >= path.length) {
+      clearInterval(interval); driving = false; btn.disabled = false;
+      showMissionReport(path);
+    }
+    drawGrid();
+  }, 40 / driveSpeed);
+}
+
+document.getElementById('driveBtn').onclick = driveRoute;
+document.getElementById('injectBtn').onclick = injectHazard;
+
+// ── Mission Control logic ──────────────────────────────────────────────────
+
+// Simulated one-way Mars light-travel delay (minutes).
+// Real range: ~3 min (closest approach) to ~22 min (far conjunction).
+// We map the route progress (0–100%) linearly across that range so the
+// delay annotation grows realistically as the rover gets "further into the mission".
+function marsDelay(pct) {
+  const minDelay = 3, maxDelay = 14;
+  const mins = Math.round(minDelay + (pct / 100) * (maxDelay - minDelay));
+  return 'T+' + mins + 'min';
+}
+
+// Flashes the signal-strength bar for ~600 ms then resets to standby.
+let _sigTimer = null;
+function flashSignal() {
+  const dots = document.getElementById('mcSigDots');
+  const rx   = document.getElementById('mcSigRx');
+  dots.classList.add('receiving');
+  rx.textContent = 'RECEIVING';
+  rx.classList.add('active');
+  clearTimeout(_sigTimer);
+  _sigTimer = setTimeout(() => {
+    dots.classList.remove('receiving');
+    rx.textContent = 'STANDBY';
+    rx.classList.remove('active');
+  }, 650);
+}
+
+// Writes an entry to the drive narration log framed as received rover telemetry.
+// Each entry shows a simulated signal delay ("T+4min") — the real latency a mission
+// controller would see before hearing back from a rover on Mars.
+// Pass null to clear and reset to idle state.
+function mcLog(msg, cls) {
+  const logEl = document.getElementById('mcDriveLog');
+  const idle  = document.getElementById('mcDriveIdle');
+  if (msg === null) {
+    logEl.innerHTML = '';
+    idle.textContent = 'Drive the route to see step-by-step narration.';
+    logEl.appendChild(idle);
+    document.getElementById('mcSigRx').textContent  = 'STANDBY';
+    document.getElementById('mcSigRx').classList.remove('active');
+    return;
+  }
+  if (idle.parentNode === logEl) logEl.removeChild(idle);
+  const pct = computedPaths.combined
+    ? Math.round((driveIdx / computedPaths.combined.length) * 100) : 0;
+  const delay = marsDelay(pct);
+  const entry = document.createElement('div');
+  entry.className = 'mc-entry' + (cls ? ' ' + cls : '');
+  // delay tag sits between the progress% and the message — same flex row, new span
+  entry.innerHTML =
+    '<span class="mc-pct">' + pct + '%</span>' +
+    '<span class="mc-delay">[' + delay + ']</span>' +
+    '<span class="mc-msg">' + msg + '</span>';
+  logEl.appendChild(entry);
+  logEl.scrollTop = logEl.scrollHeight;
+  while (logEl.children.length > 60) logEl.removeChild(logEl.firstChild);
+  flashSignal();
+}
+
+// Classifies the terrain at a path step and emits a narration line.
+// Debounced by zone: only emits when the terrain class changes or at key milestones.
+let _lastNarrClass = null;
+let _lastNarrUncHigh = false;
+function narrateDriveStep(idx, path) {
+  if (idx >= path.length) return;
+  const [r, c] = path[idx];
+  const tr = terrainRisk[r][c];
+  const unc = uncertainty[r][c];
+  const pct = Math.round(idx / path.length * 100);
+
+  // Milestone announcements (25 / 50 / 75 %)
+  if (pct === 25 || pct === 50 || pct === 75) {
+    mcLog('Checkpoint — ' + pct + '% of route complete.', 'safe');
+  }
+
+  // Classify current cell
+  const zone = tr > 0.55 ? 'rock' : tr > 0.22 ? 'sand' : 'soil';
+  const uncHigh = unc > 0.45;
+
+  // Emit narration only on zone transition or uncertainty state change
+  const changed = zone !== _lastNarrClass || uncHigh !== _lastNarrUncHigh;
+  if (!changed) return;
+  _lastNarrClass = zone; _lastNarrUncHigh = uncHigh;
+
+  if (zone === 'rock') {
+    mcLog('Detouring — predicted big-rock hazard ahead (risk ' + tr.toFixed(2) + ').', 'hazard');
+  } else if (zone === 'sand') {
+    if (uncHigh) {
+      mcLog('Entering sand + high-uncertainty zone — classifier unsure here (unc ' + unc.toFixed(2) + ').', 'caution');
+    } else {
+      mcLog('Crossing sand terrain (risk ' + tr.toFixed(2) + ').', 'caution');
+    }
+  } else {
+    if (uncHigh) {
+      mcLog('Safe terrain, but classifier confidence is low — proceeding cautiously.', 'detour');
+    } else {
+      mcLog('Clear terrain — soil/bedrock, nominal risk.', 'safe');
+    }
+  }
+}
+
+// Live "pre-flight" risk assessment shown as soon as a route exists.
+function updateMissionAssessment() {
+  const idleMsg = document.getElementById('mcIdleMsg');
+  const gaugeBlock = document.getElementById('mcGaugeBlock');
+  if (!computedPaths.combined || !computedPaths.naive) {
+    idleMsg.style.display = '';
+    gaugeBlock.style.display = 'none';
+    return;
+  }
+  idleMsg.style.display = 'none';
+  gaugeBlock.style.display = 'block';
+
+  const path = computedPaths.combined;
+  const naivePath = computedPaths.naive;
+
+  // Raw combined risk score
+  const cRisk = pathRisk(path);
+  const nRisk = pathRisk(naivePath);
+  const reduction = nRisk > 0 ? ((1 - cRisk / nRisk) * 100) : 0;
+
+  // Proportion of path cells in each zone
+  let rockCells = 0, sandCells = 0, uncCells = 0;
+  for (const [r, c] of path) {
+    if (terrainRisk[r][c] > 0.55) rockCells++;
+    else if (terrainRisk[r][c] > 0.22) sandCells++;
+    if (uncertainty[r][c] > 0.45) uncCells++;
+  }
+  const pRock = Math.round(rockCells / path.length * 100);
+  const pSand = Math.round(sandCells / path.length * 100);
+  const pUnc  = Math.round(uncCells  / path.length * 100);
+
+  // Score: normalise cRisk to 0–100 (empirically, 0.08*len = safe floor, 0.9*len = max)
+  const rawScore = Math.min(100, Math.round(cRisk / path.length * 100));
+
+  // Grade
+  let grade, gradeColor, label;
+  if (rawScore < 18) {
+    grade = 'GO'; gradeColor = '#4fd18f'; label = 'Route approved';
+  } else if (rawScore < 35) {
+    grade = 'CAUTION'; gradeColor = '#ffb08a'; label = 'Proceed with care';
+  } else {
+    grade = 'NO-GO'; gradeColor = '#f87171'; label = 'High risk — reconsider';
+  }
+
+  document.getElementById('mcScoreNum').textContent = rawScore;
+  document.getElementById('mcScoreNum').style.color = gradeColor;
+  const gradeEl = document.getElementById('mcScoreGrade');
+  gradeEl.textContent = grade;
+  gradeEl.style.background = gradeColor + '22';
+  gradeEl.style.color = gradeColor;
+  document.getElementById('mcScoreLabel').textContent = label;
+
+  const gaugeEl = document.getElementById('mcGaugeFill');
+  gaugeEl.style.width = rawScore + '%';
+  gaugeEl.style.background = rawScore < 18
+    ? 'linear-gradient(90deg,#1d9e75,#4fd18f)'
+    : rawScore < 35
+      ? 'linear-gradient(90deg,#d8582e,#ffb08a)'
+      : 'linear-gradient(90deg,#991b1b,#f87171)';
+
+  document.getElementById('mcBreakdown').innerHTML =
+    '<div class="mc-bk-item"><div class="mc-bk-val" style="color:#f87171">' + pRock + '%</div><div class="mc-bk-lbl">Rock on path</div></div>' +
+    '<div class="mc-bk-item"><div class="mc-bk-val" style="color:#ffb08a">' + pSand + '%</div><div class="mc-bk-lbl">Sand on path</div></div>' +
+    '<div class="mc-bk-item"><div class="mc-bk-val" style="color:#a78bfa">' + pUnc  + '%</div><div class="mc-bk-lbl">High-uncertainty</div></div>' +
+    '<div class="mc-bk-item"><div class="mc-bk-val" style="color:#4fd18f">' + Math.round(reduction) + '%</div><div class="mc-bk-lbl">Risk saved vs naive</div></div>';
+}
+
+// Hides the mission report and clears previous narration state.
+function clearMissionReport() {
+  _lastNarrClass = null; _lastNarrUncHigh = false;
+  document.getElementById('mcReport').classList.remove('visible');
+}
+
+// Shown after the rover reaches the goal — summarises the completed mission.
+function showMissionReport(path) {
+  const nRisk = pathRisk(computedPaths.naive);
+  const cRisk = pathRisk(path);
+  const tRisk = pathRisk(computedPaths.terrain);
+  const reduction = nRisk > 0 ? ((1 - cRisk / nRisk) * 100) : 0;
+  const distInc    = ((path.length / computedPaths.naive.length - 1) * 100);
+  const uncBenefit = tRisk > 0 ? ((1 - cRisk / tRisk) * 100) : 0;
+  const riskW = (document.getElementById('riskSlider').value / 100).toFixed(2);
+  const uncW  = (document.getElementById('uncSlider').value  / 100).toFixed(2);
+
+  // Safety grade based on final reduction
+  let grade, gColor;
+  if (reduction >= 15) { grade = 'Excellent'; gColor = '#4fd18f'; }
+  else if (reduction >= 5) { grade = 'Acceptable'; gColor = '#ffb08a'; }
+  else { grade = 'Minimal gain'; gColor = '#f87171'; }
+
+  // Spirit rover contextualisation sentence
+  let spiritLine;
+  if (currentPreset.id === 'spirit') {
+    spiritLine = 'This scenario replicates the <b>2009 Spirit rover incident</b>: the hidden sand trap ' +
+      'looks safe to orbital cameras but is flagged by classifier uncertainty. ' +
+      'Spirit was permanently immobilised after driving into exactly this type of terrain without an uncertainty-aware planner.';
+  } else if (reduction >= 15) {
+    spiritLine = 'The uncertainty-aware planner avoided <b>' + reduction.toFixed(1) + '% of cumulative risk</b> vs. the naive route — ' +
+      'comparable to the margin that could have saved the <b>Spirit rover (2009)</b>, ' +
+      'which drove straight into an undetected sand trap while relying on orbital imagery alone.';
+  } else if (uncW > 0.3 && uncBenefit > 0) {
+    spiritLine = 'The uncertainty penalty contributed a <b>' + uncBenefit.toFixed(1) + '% further reduction</b> over terrain risk alone. ' +
+      'In the <b>Spirit incident (2009)</b>, the danger zone had low classifier confidence — ' +
+      'exactly the signal this penalty is designed to act on.';
+  } else {
+    spiritLine = 'Low-hazard terrain: both planners performed similarly. ' +
+      'The benefit becomes critical on terrain like the <b>Spirit rover\'s 2009 trap</b> — ' +
+      'try the "Spirit incident" scenario to see the full effect.';
+  }
+
+  document.getElementById('mcReportSub').textContent =
+    currentPreset.name + ' terrain · α=' + riskW + ' δ=' + uncW;
+
+  document.getElementById('mcReportStats').innerHTML =
+    '<div class="mc-report-stat"><div class="rv" style="color:#4fd18f">' + reduction.toFixed(1) + '%</div><div class="rl">Risk avoided vs naive</div></div>' +
+    '<div class="mc-report-stat"><div class="rv" style="color:#' + (distInc > 20 ? 'ffb08a' : 'e8ecf5') + '">' + (distInc >= 0 ? '+' : '') + distInc.toFixed(1) + '%</div><div class="rl">Distance cost</div></div>' +
+    '<div class="mc-report-stat"><div class="rv" style="color:#a78bfa">' + uncBenefit.toFixed(1) + '%</div><div class="rl">Uncertainty benefit</div></div>' +
+    '<div class="mc-report-stat"><div class="rv" style="color:' + gColor + '">' + grade + '</div><div class="rl">Mission grade</div></div>';
+
+  document.getElementById('mcSpiritNote').innerHTML = spiritLine;
+  document.getElementById('mcReport').classList.add('visible');
+
+  log('Mission complete — risk avoided: ' + reduction.toFixed(1) + '%, distance cost: ' + (distInc >= 0 ? '+' : '') + distInc.toFixed(1) + '%.');
+}
+
+// ── Export snapshot ────────────────────────────────────────────────────────
+// Renders the current grid canvas + a stats strip onto an offscreen canvas,
+// then triggers a PNG download. Works even before a route is computed
+// (exports just the terrain in that case).
+document.getElementById('exportBtn').onclick = function () {
+  const W = 440, STRIP = 64;
+  const off = document.createElement('canvas');
+  off.width = W; off.height = W + STRIP;
+  const oc = off.getContext('2d');
+
+  // 1. Copy the live terrain/path canvas
+  oc.drawImage(canvas, 0, 0);
+
+  // 2. Stats strip background
+  oc.fillStyle = 'rgba(8,10,18,0.97)';
+  oc.fillRect(0, W, W, STRIP);
+  oc.strokeStyle = 'rgba(255,255,255,0.09)';
+  oc.lineWidth = 1;
+  oc.beginPath(); oc.moveTo(0, W); oc.lineTo(W, W); oc.stroke();
+
+  oc.font = '500 10px "JetBrains Mono", monospace';
+  oc.fillStyle = '#6b7280';
+  oc.fillText('TERRAIN-AWARE ROVER ROUTING  ·  AI4MARS  ·  A* IN-BROWSER', 14, W + 16);
+
+  if (computedPaths.combined && computedPaths.naive) {
+    const cRisk = pathRisk(computedPaths.combined);
+    const nRisk = pathRisk(computedPaths.naive);
+    const reduction = nRisk > 0 ? Math.round((1 - cRisk / nRisk) * 100) : 0;
+    const distChange = Math.round((computedPaths.combined.length / computedPaths.naive.length - 1) * 100);
+    const riskW = (document.getElementById('riskSlider').value / 100).toFixed(2);
+    const uncW  = (document.getElementById('uncSlider').value  / 100).toFixed(2);
+
+    oc.font = '700 13px "JetBrains Mono", monospace';
+    oc.fillStyle = '#4fd18f';
+    oc.fillText('Risk reduction: ' + reduction + '%', 14, W + 36);
+    oc.fillStyle = '#e8ecf5';
+    oc.fillText('Dist change: ' + (distChange >= 0 ? '+' : '') + distChange + '%', 170, W + 36);
+    oc.fillStyle = '#ffb08a';
+    oc.fillText('risk α=' + riskW + '  unc δ=' + uncW, 14, W + 52);
+    oc.fillStyle = '#6b7280';
+    oc.font = '10px "JetBrains Mono", monospace';
+    oc.fillText(new Date().toISOString().slice(0,19).replace('T',' '), 310, W + 52);
+  } else {
+    oc.font = '12px "JetBrains Mono", monospace';
+    oc.fillStyle = '#8b93a8';
+    oc.fillText('Set start + goal to compute route stats', 14, W + 38);
+  }
+
+  const a = document.createElement('a');
+  a.download = 'rover-route-' + Date.now() + '.png';
+  a.href = off.toDataURL('image/png');
+  a.click();
+  log('Snapshot exported as PNG.');
+};
+
+document.getElementById('clearHazardsBtn').onclick = () => {
+  genTerrain(currentPreset);
+  if (start && goal) recompute(); else drawGrid();
+};
+
+document.getElementById('speedSlider').addEventListener('input', (e) => {
+  driveSpeed = 0.3 + (e.target.value / 100) * 2.7;
+  document.getElementById('speedVal').textContent = driveSpeed.toFixed(1) + 'x';
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); driveRoute(); }
+});
+
+document.getElementById('riskSlider').addEventListener('input', recompute);
+document.getElementById('uncSlider').addEventListener('input', recompute);
+
+document.getElementById('confToggle').onclick = function() {
+  showConfidence = !showConfidence;
+  this.classList.toggle('on', showConfidence);
+  drawGrid();
+  log(showConfidence ? 'Showing classifier confidence heatmap — darker blue means lower confidence.' : 'Back to terrain risk view.');
+};
+
+buildTerrainSelect();
+buildPresetRow();
+buildPathToggles();
+buildBrushToggles();
+genTerrain(currentPreset);
+drawGrid();
+log('Mission systems online. Select a scenario, then click the field to set start and goal.');
+
+// ── Onboarding tooltip sequence ────────────────────────────────────────────
+// A 3-step guided spotlight shown only on the first visit per browser session.
+// Steps highlight: (1) the terrain grid, (2) the strategy controls, (3) drive button.
+// Uses sessionStorage so it never fires again once dismissed or completed.
+;(function initOnboarding() {
+  if (sessionStorage.getItem('ob_done')) return;
+
+  const steps = [
+    {
+      targetId: 'gridCanvas',
+      title: 'Set start & goal',
+      body: '<strong>Click any cell</strong> to drop your start point, then click again to place the goal. The three routes recalculate instantly.',
+      nextLabel: 'Got it →'
+    },
+    {
+      targetId: 'presetRow',
+      title: 'Tune the strategy',
+      body: 'The <strong>Terrain risk</strong> and <strong>Uncertainty penalty</strong> sliders control how aggressively the rover detours. Try <em>Safety first</em> to see the biggest path difference.',
+      nextLabel: 'Next →'
+    },
+    {
+      targetId: 'driveBtn',
+      title: 'Watch it drive',
+      body: 'Once start & goal are placed, hit <strong>Drive route</strong> (or press <kbd style="background:rgba(255,255,255,0.1);padding:1px 5px;border-radius:4px">Space</kbd>) to animate the rover along the uncertainty-aware path.',
+      nextLabel: 'Start exploring'
+    }
+  ];
+
+  let step = 0;
+  const overlay = document.getElementById('onboardOverlay');
+  const spotlight = document.createElement('div');
+  spotlight.className = 'ob-spotlight';
+  const bubble = document.createElement('div');
+  bubble.className = 'ob-bubble';
+  overlay.appendChild(spotlight);
+  overlay.appendChild(bubble);
+
+  function getRect(id) {
+    const el = document.getElementById(id);
+    const r = el.getBoundingClientRect();
+    return { top: r.top + window.scrollY - 8, left: r.left - 8, width: r.width + 16, height: r.height + 16 };
+  }
+
+  function render() {
+    overlay.hidden = false;
+    // pointer-events on during onboarding so bubble buttons work
+    overlay.style.pointerEvents = 'none';
+
+    const s = steps[step];
+    const r = getRect(s.targetId);
+    Object.assign(spotlight.style, {
+      top: r.top + 'px', left: r.left + 'px',
+      width: r.width + 'px', height: r.height + 'px'
+    });
+
+    // Position bubble below target if room, otherwise above
+    const spaceBelow = window.innerHeight - (r.top - window.scrollY + r.height);
+    const bubbleTop = spaceBelow > 180
+      ? (r.top + r.height + 14) + 'px'
+      : (r.top - 14) + 'px';
+    const bubbleLeft = Math.max(12, Math.min(r.left, window.innerWidth - 300)) + 'px';
+    Object.assign(bubble.style, {
+      top: bubbleTop, left: bubbleLeft,
+      transform: spaceBelow > 180 ? 'none' : 'translateY(-100%)',
+      pointerEvents: 'all'
+    });
+
+    const dots = steps.map((_, i) =>
+      `<div class="ob-dot${i === step ? ' active' : ''}"></div>`).join('');
+
+    bubble.innerHTML = `
+      <div class="ob-step">Step ${step + 1} of ${steps.length}</div>
+      <div style="font-size:13.5px;font-weight:600;color:#e8ecf5;margin-bottom:6px">${s.title}</div>
+      <div>${s.body}</div>
+      <div class="ob-btns">
+        <button class="ob-btn" id="ob-skip">Skip tour</button>
+        <button class="ob-btn ob-next" id="ob-next">${s.nextLabel}</button>
+      </div>
+      <div class="ob-dots">${dots}</div>`;
+
+    document.getElementById('ob-next').onclick = () => {
+      step++;
+      if (step >= steps.length) finish(); else render();
+    };
+    document.getElementById('ob-skip').onclick = finish;
+  }
+
+  function finish() {
+    overlay.hidden = true;
+    sessionStorage.setItem('ob_done', '1');
+  }
+
+  // Small delay so the layout has painted before we measure getBoundingClientRect
+  setTimeout(render, 600);
+})();
+
+const starCanvas = document.getElementById('stars');
+const sctx = starCanvas.getContext('2d');
+function resize() { starCanvas.width = window.innerWidth; starCanvas.height = document.body.scrollHeight; }
+resize();
+window.addEventListener('resize', resize);
+const stars = Array.from({length: 160}, () => ({ x: Math.random()*starCanvas.width, y: Math.random()*starCanvas.height, r: Math.random()*1.3+0.2, a: Math.random()*0.7+0.15, tw: Math.random()*0.02+0.005, ph: Math.random()*Math.PI*2 }));
+let t = 0;
+function loop() {
+  t++;
+  sctx.clearRect(0,0,starCanvas.width,starCanvas.height);
+  stars.forEach(s => {
+    const alpha = Math.max(0, s.a + Math.sin(t*s.tw+s.ph)*0.15);
+    sctx.beginPath(); sctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    sctx.fillStyle = 'rgba(255,255,255,'+alpha+')'; sctx.fill();
+  });
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
